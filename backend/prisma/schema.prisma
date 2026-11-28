@@ -1,0 +1,557 @@
+// ==============================================================================
+// PRISMA SCHEMA - HỆ THỐNG WEBSITE CÂY CẢNH MỘC VIÊN (DATN_PhamVanLuc)
+// Cơ sở dữ liệu quan hệ: PostgreSQL
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------------------------------------------------------------
+// 1. NGƯỜI DÙNG & PHÂN QUYỀN (AUTH & RBAC)
+// ------------------------------------------------------------------------------
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+model User {
+  id           String    @id @default(uuid())
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  fullName     String    @map("full_name")
+  phoneNumber  String?   @map("phone_number")
+  avatarUrl    String?   @map("avatar_url")
+  role         Role      @default(CUSTOMER)
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  // Quan hệ
+  addresses           Address[]
+  cart                Cart?
+  orders              Order[]
+  reviews             Review[]
+  wishlists           Wishlist[]
+  preferenceProfile   UserPreferenceProfile?
+  behaviorLogs        UserBehaviorLog[]
+  contactRequests     ContactRequest[]
+  notifications       Notification[]
+
+  @@map("users")
+}
+
+model Address {
+  id            String   @id @default(uuid())
+  userId        String   @map("user_id")
+  recipientName String   @map("recipient_name")
+  phoneNumber   String   @map("phone_number")
+  province      String
+  district      String
+  ward          String
+  streetAddress String   @map("street_address")
+  isDefault     Boolean  @default(false) @map("is_default")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("addresses")
+}
+
+// ------------------------------------------------------------------------------
+// 2. DANH MỤC, SẢN PHẨM & THUỘC TÍNH SINH HỌC CÂY CẢNH
+// ------------------------------------------------------------------------------
+
+model Category {
+  id           String     @id @default(uuid())
+  name         String     @unique
+  slug         String     @unique
+  description  String?
+  imageUrl     String?    @map("image_url")
+  parentId     String?    @map("parent_id")
+  isActive     Boolean    @default(true) @map("is_active")
+  displayOrder Int        @default(0) @map("display_order")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  // Quan hệ tự tham chiếu (Danh mục cha - con)
+  parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryHierarchy")
+  products Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id            String    @id @default(uuid())
+  categoryId    String    @map("category_id")
+  name          String
+  slug          String    @unique
+  sku           String    @unique
+  shortDesc     String?   @map("short_desc")
+  description   String?   @db.Text
+  originalPrice Decimal   @map("original_price") @db.Decimal(12, 2)
+  salePrice     Decimal?  @map("sale_price") @db.Decimal(12, 2)
+  stockQuantity Int       @default(0) @map("stock_quantity")
+  soldQuantity  Int       @default(0) @map("sold_quantity")
+  isActive      Boolean   @default(true) @map("is_active")
+  isFeatured    Boolean   @default(false) @map("is_featured")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  // Quan hệ
+  category              Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  images                ProductImage[]
+  attributes            PlantAttribute?
+  cartItems             CartItem[]
+  orderItems            OrderItem[]
+  reviews               Review[]
+  wishlists             Wishlist[]
+  inventoryTransactions InventoryTransaction[]
+
+  @@index([categoryId])
+  @@index([isActive, isFeatured])
+  @@index([isActive, soldQuantity(sort: Desc)])
+  @@index([isActive, createdAt(sort: Desc)])
+  @@map("products")
+}
+
+model ProductImage {
+  id           String   @id @default(uuid())
+  productId    String   @map("product_id")
+  imageUrl     String   @map("image_url")
+  isPrimary    Boolean  @default(false) @map("is_primary")
+  displayOrder Int      @default(0) @map("display_order")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("product_images")
+}
+
+// ENUMS CHO ĐẶC TÍNH SINH HỌC & ĐIỀU KIỆN SỐNG CỦA CÂY CẢNH (DÙNG CHO BỘ LỌC VÀ AI)
+enum LightRequirement {
+  LOW_LIGHT          // Ưa bóng râm / ánh sáng đèn yếu
+  PARTIAL_SHADE      // Bán râm / nắng nhẹ tán xạ
+  BRIGHT_INDIRECT    // Ánh sáng tán xạ gián tiếp mạnh
+  DIRECT_SUN         // Nắng gắt trực tiếp
+}
+
+enum WaterNeed {
+  LOW                // Thấp: 1 tuần/lần hoặc đất khô kiệt (Sen đá, Xương rồng, Kim tiền)
+  MEDIUM             // Trung bình: 2-3 lần/tuần, giữ ẩm đất nhẹ
+  HIGH               // Cao: Tưới hàng ngày, ưa ẩm ướt
+}
+
+enum PlacementSpace {
+  DESK               // Bàn làm việc, góc văn phòng
+  LIVING_ROOM        // Phòng khách
+  BALCONY            // Ban công, sân thượng
+  BEDROOM            // Phòng ngủ (an toàn vào ban đêm)
+  OUTDOOR_GARDEN     // Sân vườn
+}
+
+enum CareDifficulty {
+  EASY               // Rất dễ trồng, khó chết (Beginner friendly)
+  MODERATE           // Trung bình, cần lưu ý lịch tưới & ánh sáng
+  EXPERT             // Cần người chăm chút có kinh nghiệm
+}
+
+model PlantAttribute {
+  id                 String           @id @default(uuid())
+  productId          String           @unique @map("product_id")
+  lightRequirement   LightRequirement @map("light_requirement")
+  waterNeed          WaterNeed        @map("water_need")
+  placementSpace     PlacementSpace   @map("placement_space")
+  careDifficulty     CareDifficulty   @map("care_difficulty")
+  temperatureRange   String?          @map("temperature_range") // vd: "18 - 30 độ C"
+  environment        String?          // vd: "Chịu điều hòa tốt, ẩm"
+  isPetFriendly      Boolean          @default(false) @map("is_pet_friendly")
+  isAirPurifying     Boolean          @default(true) @map("is_air_purifying")
+  careInstructions   String?          @map("care_instructions") @db.Text // Hướng dẫn tưới, bón phân, tỉa lá
+  createdAt          DateTime         @default(now()) @map("created_at")
+  updatedAt          DateTime         @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("plant_attributes")
+}
+
+// ------------------------------------------------------------------------------
+// 3. GIỎ HÀNG, ĐƠN HÀNG, THANH TOÁN & QUẢN LÝ KHO (TRANSACTIONS)
+// ------------------------------------------------------------------------------
+
+model Cart {
+  id        String     @id @default(uuid())
+  userId    String     @unique @map("user_id")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  cartId    String   @map("cart_id")
+  productId String   @map("product_id")
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  cart    Cart    @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+enum OrderStatus {
+  PENDING           // Chờ xác nhận
+  CONFIRMED         // Đã xác nhận
+  SHIPPING          // Đang giao hàng
+  DELIVERED         // Đã giao thành công
+  CANCELLED         // Đã hủy
+}
+
+enum PaymentMethod {
+  COD               // Thu hộ khi nhận hàng
+  BANK_TRANSFER     // Chuyển khoản ngân hàng (VietQR)
+}
+
+enum PaymentStatus {
+  UNPAID            // Chưa thanh toán
+  PAID              // Đã thanh toán thành công
+  REFUNDED          // Đã hoàn tiền
+}
+
+model Order {
+  id               String        @id @default(uuid())
+  orderCode        String        @unique @map("order_code") // Mã đơn dạng: MV-20261103-XXXX
+  userId           String        @map("user_id")
+  recipientName    String        @map("recipient_name")
+  phoneNumber      String        @map("phone_number")
+  shippingAddress  String        @map("shipping_address")
+  paymentMethod    PaymentMethod @map("payment_method")
+  paymentStatus    PaymentStatus @default(UNPAID) @map("payment_status")
+  orderStatus      OrderStatus   @default(PENDING) @map("order_status")
+  subtotalAmount   Decimal       @map("subtotal_amount") @db.Decimal(12, 2)
+  discountAmount   Decimal       @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  shippingFee      Decimal       @default(0) @map("shipping_fee") @db.Decimal(12, 2)
+  totalAmount      Decimal       @map("total_amount") @db.Decimal(12, 2)
+  couponCode       String?       @map("coupon_code")
+  note             String?
+  paidAt           DateTime?     @map("paid_at")
+  cancelledAt      DateTime?     @map("cancelled_at")
+  cancelReason     String?       @map("cancel_reason")
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  user    User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items   OrderItem[]
+  history OrderStatusHistory[]
+  reviews Review[]
+
+  @@index([userId])
+  @@index([orderStatus])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String   @id @default(uuid())
+  orderId      String   @map("order_id")
+  productId    String   @map("product_id")
+  productName  String   @map("product_name")
+  productImage String?  @map("product_image")
+  unitPrice    Decimal  @map("unit_price") @db.Decimal(12, 2)
+  quantity     Int
+  totalPrice   Decimal  @map("total_price") @db.Decimal(12, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@map("order_items")
+}
+
+model OrderStatusHistory {
+  id        String      @id @default(uuid())
+  orderId   String      @map("order_id")
+  status    OrderStatus
+  note      String?
+  createdBy String?     @map("created_by")
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("order_status_history")
+}
+
+enum InventoryTransactionType {
+  IMPORT          // Nhập thêm kho
+  SALE            // Xuất kho bán hàng
+  CANCEL_RESTOCK  // Hoàn kho do hủy đơn
+  ADJUSTMENT      // Điều chỉnh kiểm kê hao hụt
+}
+
+model InventoryTransaction {
+  id              String                   @id @default(uuid())
+  productId       String                   @map("product_id")
+  transactionType InventoryTransactionType @map("transaction_type")
+  quantity        Int                      // Số lượng thay đổi (+ hoặc -)
+  previousStock   Int                      @map("previous_stock")
+  newStock        Int                      @map("new_stock")
+  reason          String?
+  createdBy       String?                  @map("created_by")
+  createdAt       DateTime                 @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("inventory_transactions")
+}
+
+// ------------------------------------------------------------------------------
+// 4. MÃ GIẢM GIÁ & ĐÁNH GIÁ SẢN PHẨM
+// ------------------------------------------------------------------------------
+
+enum DiscountType {
+  PERCENTAGE      // Giảm theo % (vd: 10%)
+  FIXED_AMOUNT    // Giảm số tiền trực tiếp (vd: 50.000đ)
+}
+
+model Coupon {
+  id                String       @id @default(uuid())
+  code              String       @unique
+  description       String?
+  discountType      DiscountType @map("discount_type")
+  discountValue     Decimal      @map("discount_value") @db.Decimal(12, 2)
+  minOrderValue     Decimal?     @default(0) @map("min_order_value") @db.Decimal(12, 2)
+  maxDiscountAmount Decimal?     @map("max_discount_amount") @db.Decimal(12, 2)
+  usageLimit        Int?         @map("usage_limit")
+  usedCount         Int          @default(0) @map("used_count")
+  startDate         DateTime     @map("start_date")
+  endDate           DateTime     @map("end_date")
+  isActive          Boolean      @default(true) @map("is_active")
+  createdAt         DateTime     @default(now()) @map("created_at")
+  updatedAt         DateTime     @updatedAt @map("updated_at")
+
+  @@map("coupons")
+}
+
+model Review {
+  id           String    @id @default(uuid())
+  productId    String    @map("product_id")
+  userId       String    @map("user_id")
+  orderId      String    @map("order_id")
+  rating       Int       // 1 đến 5 sao
+  comment      String?   @db.Text
+  replyComment String?   @map("reply_comment") @db.Text
+  repliedAt    DateTime? @map("replied_at")
+  repliedBy    String?   @map("replied_by")
+  isVisible    Boolean   @default(true) @map("is_visible")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId, orderId])
+  @@map("reviews")
+}
+
+model Wishlist {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  productId String   @map("product_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("wishlists")
+}
+
+// ------------------------------------------------------------------------------
+// 5. NỘI DUNG MARKETING: BANNER, BÀI VIẾT & LIÊN HỆ
+// ------------------------------------------------------------------------------
+
+model Banner {
+  id           String    @id @default(uuid())
+  title        String
+  imageUrl     String    @map("image_url")
+  linkUrl      String?   @map("link_url")
+  position     String    @default("HOME_HERO") // HOME_HERO, HOME_SUB, SIDEBAR
+  displayOrder Int       @default(0) @map("display_order")
+  isActive     Boolean   @default(true) @map("is_active")
+  startDate    DateTime? @map("start_date")
+  endDate      DateTime? @map("end_date")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  @@map("banners")
+}
+
+model Post {
+  id           String   @id @default(uuid())
+  title        String
+  slug         String   @unique
+  excerpt      String?  @db.Text
+  content      String   @db.Text
+  thumbnailUrl String?  @map("thumbnail_url")
+  category     String   @default("CARE_GUIDE") // CARE_GUIDE, FENG_SHUI, NEWS
+  isPublished  Boolean  @default(true) @map("is_published")
+  viewsCount   Int      @default(0) @map("views_count")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("posts")
+}
+
+enum ContactStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+}
+
+model ContactRequest {
+  id           String        @id @default(uuid())
+  userId       String?       @map("user_id")
+  fullName     String        @map("full_name")
+  email        String
+  phone        String?
+  subject      String
+  message      String        @db.Text
+  status       ContactStatus @default(NEW)
+  replyContent String?       @map("reply_content") @db.Text
+  respondedAt  DateTime?     @map("responded_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@map("contact_requests")
+}
+
+// ------------------------------------------------------------------------------
+// 6. KHẢO SÁT SỞ THÍCH, PROFILE AI & THEO DÕI HÀNH VI (CORE RECOMMENDATION)
+// ------------------------------------------------------------------------------
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+}
+
+model SurveyQuestion {
+  id           String         @id @default(uuid())
+  questionText String         @map("question_text")
+  questionType QuestionType   @default(SINGLE_CHOICE) @map("question_type")
+  targetField  String         @map("target_field") // light, water, space, care, goal, budget
+  displayOrder Int            @default(0) @map("display_order")
+  isRequired   Boolean        @default(true) @map("is_required")
+  isActive     Boolean        @default(true) @map("is_active")
+
+  options SurveyOption[]
+
+  @@map("survey_questions")
+}
+
+model SurveyOption {
+  id           String   @id @default(uuid())
+  questionId   String   @map("question_id")
+  optionText   String   @map("option_text")
+  optionValue  String   @map("option_value") // giá trị chuẩn hóa để tính vector AI
+  displayOrder Int      @default(0) @map("display_order")
+
+  question SurveyQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@map("survey_options")
+}
+
+model UserPreferenceProfile {
+  id              String            @id @default(uuid())
+  userId          String            @unique @map("user_id")
+  lightPreference LightRequirement? @map("light_preference")
+  waterFrequency  WaterNeed?        @map("water_frequency")
+  targetSpace     PlacementSpace?   @map("target_space")
+  careLevel       CareDifficulty?   @map("care_level")
+  primaryGoal     String?           @map("primary_goal") // phong thủy, lọc không khí, quà tặng
+  budgetMin       Decimal?          @map("budget_min") @db.Decimal(12, 2)
+  budgetMax       Decimal?          @map("budget_max") @db.Decimal(12, 2)
+  rawAnswers      Json?             @map("raw_answers") // Lưu snapshot câu trả lời JSON
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_preference_profiles")
+}
+
+enum BehaviorEventType {
+  VIEW_PRODUCT
+  SEARCH
+  FILTER_APPLIED
+  ADD_TO_WISHLIST
+  REMOVE_FROM_WISHLIST
+  ADD_TO_CART
+  PURCHASE
+  CLICK_RECOMMENDATION // Quan trọng để đo lường CTR của hệ thống gợi ý
+}
+
+model UserBehaviorLog {
+  id        String            @id @default(uuid())
+  userId    String?           @map("user_id")
+  sessionId String?           @map("session_id")
+  eventType BehaviorEventType @map("event_type")
+  productId String?           @map("product_id")
+  source    String?           // 'HOME_RECOMMENDED', 'SEARCH_PAGE', 'CATEGORY_FEED'
+  metadata  Json?             // Dữ liệu phụ: từ khóa search, thời gian xem (seconds)...
+  createdAt DateTime          @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, eventType])
+  @@index([productId])
+  @@index([createdAt])
+  @@map("user_behavior_logs")
+}
+
+// ------------------------------------------------------------------------------
+// 8. HỆ THỐNG THÔNG BÁO NGƯỜI DÙNG (NOTIFICATIONS)
+// ------------------------------------------------------------------------------
+
+enum NotificationType {
+  ORDER_STATUS      // Đơn hàng: Đã duyệt, Đang giao, Đã hoàn thành, Hủy đơn
+  REVIEW_REPLY      // Phản hồi đánh giá / bình luận từ chuyên gia Mộc Viên
+  PLANT_CARE        // Lịch nhắc nhở tưới nước & chăm sóc cây
+  PROMOTION         // Khuyến mãi / Mã voucher giảm giá tri ân
+  AI_RECOMMENDATION // Cây cảnh mới tương thích >90% gu sinh học của bạn
+  SYSTEM            // Thông báo hệ thống
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  type      NotificationType @default(SYSTEM)
+  title     String
+  message   String           @db.Text
+  linkUrl   String?          @map("link_url")
+  isRead    Boolean          @default(false) @map("is_read")
+  metadata  Json?            // Thông tin liên kết (orderCode, reviewId, productId...)
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+

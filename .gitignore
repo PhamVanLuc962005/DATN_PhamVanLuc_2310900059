@@ -1,0 +1,96 @@
+# ==============================================================================
+# .gitignore - Mộc Viên (DATN - Phạm Văn Lực)
+# ==============================================================================
+
+# ======================== ENVIRONMENT / SECRETS ========================
+# KHÔNG BAO GIỜ commit file chứa mật khẩu, API key, database URL
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.production
+
+# ======================== NODE.JS / NPM / PNPM ========================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+package-lock.json
+# yarn.lock  # Giữ lại nếu dùng yarn
+
+# ======================== NEXT.JS (FRONTEND) ==========================
+frontend/.next/
+frontend/out/
+frontend/build/
+frontend/.vercel/
+
+# ======================== TYPESCRIPT BUILD ============================
+backend/dist/
+backend/build/
+frontend/.tsbuildinfo
+backend/tsconfig.tsbuildinfo
+
+# ======================== PYTHON AI SERVICE ===========================
+recommendation-service/__pycache__/
+recommendation-service/*.pyc
+recommendation-service/*.pyo
+recommendation-service/*.pyd
+recommendation-service/.Python
+recommendation-service/venv/
+recommendation-service/.venv/
+recommendation-service/env/
+recommendation-service/*.egg-info/
+recommendation-service/.eggs/
+recommendation-service/dist/
+recommendation-service/build/
+recommendation-service/*.log
+recommendation-service/.pytest_cache/
+recommendation-service/.mypy_cache/
+
+# ======================== IDE & EDITOR ================================
+.vscode/settings.json
+.vscode/launch.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ======================== LOGS ========================================
+logs/
+*.log
+npm-debug.log*
+
+# ======================== TEST COVERAGE ===============================
+coverage/
+.nyc_output/
+htmlcov/
+.coverage
+
+# ======================== OS FILES ====================================
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ======================== PRISMA =====================================
+# Giữ lại schema.prisma & migrations, bỏ generated client nếu cần
+# backend/node_modules/@prisma/  (đã bỏ bởi node_modules/)
+
+# ======================== UPLOADS & MEDIA ============================
+backend/uploads/
+frontend/public/uploads/
+
+# ======================== TEMP FILES =================================
+*.tmp
+*.temp
+.cache/
+tmp/

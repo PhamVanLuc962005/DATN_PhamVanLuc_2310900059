@@ -1,0 +1,21 @@
+# Build output
+dist/
+build/
+
+# Dependencies
+node_modules/
+
+# Environment (KHÔNG commit file này)
+.env
+.env.production
+.env.local
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+
+# Uploads
+uploads/
